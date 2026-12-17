@@ -1,12 +1,12 @@
 
+cat > announcement-plugin.php <<'PHP'
 <?php
 /*
 Plugin Name: Announcement Plugin
 Description: Add and display up to 5 announcements.
-Version: 2.0
+Version: 3.0
 Author: Tattva
 */
-
 if (!defined('ABSPATH')) {
     exit;
 }
@@ -28,66 +28,79 @@ function announcement_page() {
         return;
     }
 
-    $announcements = get_option('announcement_messages', array());
+    $stored = get_option('announcement_messages', false);
 
-    if (!is_array($announcements)) {
-        $announcements = array();
-    }
-
-    if (empty($announcements)) {
+    if ($stored === false) {
         $old_message = get_option('announcement_message', '');
-
-        if (!empty($old_message)) {
-            $announcements[] = $old_message;
-            update_option('announcement_messages', $announcements);
-        }
+        $stored = !empty($old_message) ? array($old_message) : array();
+        update_option('announcement_messages', $stored);
     }
 
-    if (isset($_POST['message'])) {
+    if (!is_array($stored)) {
+        $stored = array();
+    }
+
+    $announcements = array_slice(
+        array_pad(array_values($stored), 5, ''),
+        0,
+        5
+    );
+
+    if (isset($_POST['announcements'])) {
         check_admin_referer('save_announcement');
 
-        $message = sanitize_text_field(wp_unslash($_POST['message']));
+        $updated = array();
 
-        if (!empty($message) && count($announcements) < 5) {
-            $announcements[] = $message;
-            update_option('announcement_messages', $announcements);
-            echo '<div class="notice notice-success"><p>Announcement added successfully.</p></div>';
+        for ($i = 0; $i < 5; $i++) {
+            $message = isset($_POST['announcements'][$i])
+                ? wp_unslash($_POST['announcements'][$i])
+                : '';
+
+            if (!is_string($message)) {
+                $message = '';
+            }
+
+            $updated[] = sanitize_text_field($message);
         }
+
+        update_option('announcement_messages', $updated);
+        delete_option('announcement_message');
+
+        $announcements = $updated;
+
+        echo '<div class="notice notice-success"><p>Announcements saved successfully.</p></div>';
     }
 
-    echo '<h2>Add Announcement</h2>';
+    echo '<h2>Add Announcements</h2>';
+    echo '<form method="post">';
 
-    if (count($announcements) < 5) {
-        echo '<form method="post">';
-        wp_nonce_field('save_announcement');
-        echo '<input type="text" name="message" placeholder="Enter announcement" required>';
-        submit_button('Add Announcement');
-        echo '</form>';
-    } else {
-        echo '<p>You have reached the maximum limit of 5 announcements.</p>';
+    wp_nonce_field('save_announcement');
+
+    for ($i = 0; $i < 5; $i++) {
+        echo '<p>';
+        echo '<label>Announcement ' . ($i + 1) . '</label><br>';
+        echo '<input type="text" name="announcements[]" value="' . esc_attr($announcements[$i]) . '" placeholder="Enter announcement" style="width:400px; max-width:100%;">';
+        echo '</p>';
     }
 
-    echo '<h3>Current Announcements</h3>';
-    echo '<ol>';
+    submit_button('Save Announcements');
 
-    foreach ($announcements as $announcement) {
-        echo '<li>' . esc_html($announcement) . '</li>';
-    }
-
-    echo '</ol>';
+    echo '</form>';
 }
 
 function display_announcement() {
     $announcements = get_option('announcement_messages', array());
 
-    if (!is_array($announcements) || empty($announcements)) {
+    if (!is_array($announcements)) {
         return '';
     }
 
     $output = '<ul>';
 
     foreach ($announcements as $announcement) {
-        $output .= '<li>' . esc_html($announcement) . '</li>';
+        if (!empty($announcement)) {
+            $output .= '<li>' . esc_html($announcement) . '</li>';
+        }
     }
 
     $output .= '</ul>';
@@ -96,3 +109,4 @@ function display_announcement() {
 }
 
 add_shortcode('announcement', 'display_announcement');
+PHP
